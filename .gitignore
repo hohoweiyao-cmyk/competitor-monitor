@@ -1,0 +1,10 @@
+.env
+accounts.json
+__pycache__/
+*.pyc
+data/browser_profiles/
+data/chrome-profile/
+.DS_Store
+*.egg-info/
+dist/
+build/

@@ -1,0 +1,16 @@
+{
+  "douyin": [
+    {
+      "name": "示例: 人民日报",
+      "url": "https://www.douyin.com/user/MS4wLjABAAAA8U_l6rBzmy7bcy6xOJel4v0RzoR_wfAubGPeJimN__4",
+      "enabled": true
+    }
+  ],
+  "xiaohongshu": [
+    {
+      "name": "示例: 小红书博主",
+      "url": "https://www.xiaohongshu.com/user/profile/5a8f0a4f4eacab0d7e3b5c6d",
+      "enabled": false
+    }
+  ]
+}
