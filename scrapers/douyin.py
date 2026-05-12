@@ -47,47 +47,38 @@ class DouyinScraper:
 
             follower_count = None
             posts = []
+            aweme_bodies = []
 
+            # 第一轮：收集所有响应数据
             for item in self._responses:
                 try:
                     body = await item["future"]
                 except Exception:
                     continue
                 url = item["url"]
-
                 if not body or not isinstance(body, dict):
                     continue
 
-                # 用户信息 (self 或 other 都匹配)
                 if "user/profile/" in url:
                     user = body.get("user", {})
-                    follower_count = user.get("follower_count", 0)
-                    if not follower_count:
-                        follower_count = user.get("total_fans", 0)
-                    # 从 aweme 的 author 字段补充粉丝数
-                    if not follower_count:
-                        base = body.get("base_resp", {})
-                        follower_count = base.get("follower_count", 0)
+                    fc = user.get("follower_count", 0) or user.get("total_fans", 0)
+                    if fc:
+                        follower_count = fc
 
-                # 用户帖子列表
                 elif "aweme/post" in url:
-                    for aweme in body.get("aweme_list", []):
-                        post = self._parse_aweme(aweme, follower_count, account)
-                        if post:
-                            posts.append(post)
+                    aweme_bodies.append(body)
 
-                # 帖子详情
                 elif "aweme/detail" in url:
-                    aweme_detail = body.get("aweme_detail", {})
+                    aweme_detail = body.get("aweme_detail")
                     if aweme_detail:
-                        post = self._parse_aweme(aweme_detail, follower_count, account)
-                        if post:
-                            # 去重：如果已存在则更新
-                            existing = next((p for p in posts if p["note_id"] == post["note_id"]), None)
-                            if existing:
-                                existing.update(post)
-                            else:
-                                posts.append(post)
+                        aweme_bodies.append({"aweme_list": [aweme_detail]})
+
+            # 第二轮：用拿到的粉丝数解析帖子
+            for body in aweme_bodies:
+                for aweme in body.get("aweme_list", []):
+                    post = self._parse_aweme(aweme, follower_count, account)
+                    if post:
+                        posts.append(post)
 
             # 过滤：只保留最近 N 天的内容
             cutoff = datetime.now() - timedelta(days=self.config.fetch_days)
@@ -126,10 +117,32 @@ class DouyinScraper:
             author = aweme.get("author", {})
             author_name = author.get("nickname", "") or author.get("short_id", "")
 
+            # 如果 user/profile 没拿到粉丝数，尝试从 author 字段提取
+            fc = follower_count
+            if not fc:
+                fc = author.get("follower_count", 0) or author.get("total_fans", 0)
+
             # 视频链接
             share_url = aweme.get("share_url", "")
             if not share_url:
                 share_url = f"https://www.douyin.com/video/{aweme_id}"
+
+            # 内容类型
+            media_type_raw = aweme.get("media_type", 0)
+            media_type = "视频" if media_type_raw == 4 else ("图集" if media_type_raw == 2 else str(media_type_raw))
+
+            # 视频时长（毫秒转秒）
+            video = aweme.get("video", {}) or {}
+            duration_ms = video.get("duration", 0)
+            duration_sec = round(duration_ms / 1000) if duration_ms else 0
+
+            # 认证类型
+            author_info = aweme.get("author", {}) or {}
+            verify = author_info.get("enterprise_verify_reason", "") or author_info.get("custom_verify", "") or "未认证"
+
+            # OCR 文字内容
+            seo_info = aweme.get("seo_info", {}) or {}
+            ocr_content = seo_info.get("ocr_content", "") or ""
 
             return {
                 "platform": "douyin",
@@ -143,9 +156,13 @@ class DouyinScraper:
                 "comment_count": comment_count or 0,
                 "collect_count": collect_count or 0,
                 "share_count": share_count or 0,
-                "follower_count": follower_count or 0,
+                "follower_count": fc or 0,
                 "author_name": author_name,
                 "publish_time": publish_time,
+                "media_type": media_type,
+                "duration": duration_sec,
+                "verify": verify,
+                "ocr_content": ocr_content,
             }
         except Exception:
             return None

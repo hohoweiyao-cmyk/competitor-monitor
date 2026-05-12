@@ -7,7 +7,7 @@ from datetime import datetime
 
 from playwright.async_api import async_playwright
 
-from config import Config
+from config import Config, update_account_name
 from scrapers.douyin import DouyinScraper
 from scrapers.xiaohongshu import XiaohongshuScraper
 from writers.feishu import FeishuWriter
@@ -53,7 +53,7 @@ async def check_login(page, platform: str) -> bool:
 async def main():
     config = Config.load()
 
-    if not config.accounts:
+    if not config.enabled_accounts:
         print("[!] accounts.json 中没有启用的账号，请先配置对标账号")
         sys.exit(1)
 
@@ -61,7 +61,7 @@ async def main():
         print("[!] 请先复制 .env.example 为 .env 并填入飞书应用配置")
         sys.exit(1)
 
-    print(f"[*] 共 {len(config.accounts)} 个对标账号")
+    print(f"[*] 共 {len(config.enabled_accounts)} 个对标账号")
     print(f"[*] 拉取最近 {config.fetch_days} 天的内容")
     print()
 
@@ -78,7 +78,7 @@ async def main():
         page = await context.new_page()
 
         # 检查各平台登录状态（只检查有启用的平台）
-        platforms_needed = {a.platform for a in config.accounts}
+        platforms_needed = {a.platform for a in config.enabled_accounts}
         login_ok = set()
 
         for platform in platforms_needed:
@@ -100,13 +100,13 @@ async def main():
 
         all_posts = []
 
-        for i, account in enumerate(config.accounts, 1):
+        for i, account in enumerate(config.enabled_accounts, 1):
             if account.platform not in login_ok:
                 name = LOGIN_CHECKS.get(account.platform, {}).get("name", account.platform)
-                print(f"[{i}/{len(config.accounts)}] {account.platform}: {account.name} -> 跳过 ({name}未登录)")
+                print(f"[{i}/{len(config.enabled_accounts)}] {account.platform}: {account.name} -> 跳过 ({name}未登录)")
                 continue
 
-            print(f"[{i}/{len(config.accounts)}] {account.platform}: {account.name}")
+            print(f"[{i}/{len(config.enabled_accounts)}] {account.platform}: {account.name}")
 
             if account.platform == "douyin":
                 scraper = DouyinScraper(page, config)
@@ -120,6 +120,12 @@ async def main():
                 posts = await scraper.scrape(account)
                 print(f"  -> 获取到 {len(posts)} 条内容")
                 all_posts.extend(posts)
+                # 自动更新账号名称（作者可能改了昵称）
+                if posts:
+                    actual_name = posts[0].get("author_name", "")
+                    if actual_name and actual_name != account.name:
+                        print(f"  [*] 昵称已更新: {account.name} -> {actual_name}")
+                        update_account_name(account.url, actual_name)
             except Exception as e:
                 print(f"  [!] 拉取失败: {e}")
                 continue

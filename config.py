@@ -1,11 +1,37 @@
 import os
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
+
+
+def normalize_account_url(url: str) -> str:
+    """标准化账号链接：去掉尾部斜杠和追踪参数，用于去重比对"""
+    url = url.strip().rstrip("/")
+    url = re.sub(r"[?&](utm_\w+|source|from|share_id|previous_page|_t|_t_id)=[^&]*", "", url)
+    url = re.sub(r"\?$", "", url)
+    return url
+
+
+def update_account_name(url: str, new_name: str) -> bool:
+    """按 URL 匹配更新 accounts.json 中的账号名称，返回是否更新成功"""
+    accounts_file = BASE_DIR / "accounts.json"
+    if not accounts_file.exists():
+        return False
+    data = json.loads(accounts_file.read_text())
+    normalized = normalize_account_url(url)
+    for platform in ("douyin", "xiaohongshu"):
+        for item in data.get(platform, []):
+            if normalize_account_url(item.get("url", "")) == normalized:
+                if item.get("name") != new_name:
+                    item["name"] = new_name
+                    accounts_file.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+                return True
+    return False
 
 
 @dataclass
@@ -27,6 +53,10 @@ class Config:
     max_posts_per_account: int = 30
     accounts: list[Account] = field(default_factory=list)
 
+    @property
+    def enabled_accounts(self) -> list["Account"]:
+        return [a for a in self.accounts if a.enabled]
+
     @classmethod
     def load(cls) -> "Config":
         accounts = []
@@ -39,12 +69,11 @@ class Config:
             data = json.loads(accounts_file.read_text())
             for platform in ("douyin", "xiaohongshu"):
                 for item in data.get(platform, []):
-                    if not item.get("enabled", True):
-                        continue
                     accounts.append(Account(
                         name=item["name"],
                         url=item["url"],
                         platform=platform,
+                        enabled=item.get("enabled", True),
                     ))
 
         return cls(

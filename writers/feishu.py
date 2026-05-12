@@ -103,7 +103,8 @@ class FeishuWriter:
                 print(f"  [!] 飞书读取记录失败: {data}")
                 break
 
-            for item in data.get("data", {}).get("items", []):
+            items = data.get("data", {}).get("items") or []
+            for item in items:
                 note_id = item.get("fields", {}).get("笔记ID", "")
                 if note_id:
                     result[note_id] = item["record_id"]
@@ -135,5 +136,9 @@ class FeishuWriter:
             "分享数": post.get("share_count", 0),
             "粉丝数": post.get("follower_count", 0),
             "作者": post.get("author_name", ""),
-            "发布时间": post["publish_time"].strftime("%Y-%m-%d %H:%M") if post.get("publish_time") else "",
+            "发布时间": int(post["publish_time"].timestamp() * 1000) if post.get("publish_time") else None,
+            "内容类型": post.get("media_type", ""),
+            "视频时长(秒)": post.get("duration", 0),
+            "认证类型": post.get("verify", ""),
+            "OCR文字内容": post.get("ocr_content", ""),
         }
